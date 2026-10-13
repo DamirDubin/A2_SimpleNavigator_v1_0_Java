@@ -49,3 +49,25 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Compiled class files
+*.class
+build/
+
+# Maven / Gradle (на будущее)
+target/
+.gradle/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

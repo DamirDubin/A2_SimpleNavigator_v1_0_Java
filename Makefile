@@ -16,7 +16,7 @@ ALGO_SRC = $(wildcard $(SRC_DIR)/algorithms/*.java)
 TEST_SRC = $(wildcard $(TEST_DIR)/*/*.java) $(wildcard $(TEST_DIR)/*.java)
 
 # --- Цели ---
-all: s21_graph s21_graph_algorithms
+all: s21_graph s21_graph_algorithms main
 
 # 1. Создаем папки (без вложенности, только плоские)
 $(OUT_DIR) $(LIB_DIR):
@@ -39,7 +39,17 @@ test: all | $(OUT_DIR)
 	$(JAVAC) -d $(OUT_DIR) -cp "$(OUT_DIR);$(JUNIT_JAR)" $(TEST_SRC)
 	$(JAVA) -jar $(JUNIT_JAR) --class-path "$(OUT_DIR)" --scan-class-path
 
-# 5. Очистка (JUnit сохраняется)
+#  Сборка консольного интерфейса
+MAIN_SRC = $(wildcard $(SRC_DIR)/main/*.java)
+
+main: s21_graph_algorithms $(MAIN_SRC) | $(OUT_DIR)
+	$(JAVAC) -d $(OUT_DIR) -cp $(OUT_DIR) $(MAIN_SRC)
+
+# Запуск интерфейса
+run: main
+	$(JAVA) -cp $(OUT_DIR) main.Main
+
+# Очистка (JUnit сохраняется)
 clean:
 	@if exist $(OUT_DIR) rmdir /s /q $(OUT_DIR)
 	@if exist $(LIB_DIR)\s21_graph.jar del /q $(LIB_DIR)\s21_graph.jar

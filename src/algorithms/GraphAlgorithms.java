@@ -254,16 +254,13 @@ public class GraphAlgorithms {
         if (n == 1) return new TsmResult(new int[]{1, 1}, 0);
 
         int[][] matrix = graph.getMatrix();
+        int numAnts = n;
+        int iterations = 100;
+        double alpha = 1.0;
+        double beta = 2.0;
+        double evaporation = 0.5;
+        double Q = 100.0;
 
-        // Параметры алгоритма
-        int numAnts = n;           // Количество муравьев (по числу вершин)
-        int iterations = 100;      // Количество итераций (поколений)
-        double alpha = 1.0;        // Влияние феромона (жадность к феромону)
-        double beta = 2.0;         // Влияние расстояния (жадность к коротким путям)
-        double evaporation = 0.5;  // Коэффициент испарения феромона
-        double Q = 100.0;          // Константа для отложения феромона
-
-        // Матрица феромонов (инициализируем небольшим значением 1.0)
         double[][] pheromones = new double[n][n];
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
@@ -274,61 +271,69 @@ public class GraphAlgorithms {
         int[] bestPath = null;
         double bestDistance = Double.MAX_VALUE;
 
-        // Основной цикл (поколения)
         for (int iter = 0; iter < iterations; iter++) {
             int[][] antPaths = new int[numAnts][n];
             double[] antDistances = new double[numAnts];
 
-            // Каждый муравей строит свой маршрут
             for (int ant = 0; ant < numAnts; ant++) {
                 boolean[] visited = new boolean[n];
-
-                // Муравей стартует со случайной вершины
                 int current = (int) (Math.random() * n);
                 antPaths[ant][0] = current;
                 visited[current] = true;
                 double pathDist = 0;
+                boolean isValid = true;
 
-                // Муравей делает n-1 шагов, чтобы обойти все вершины
                 for (int step = 1; step < n; step++) {
                     int next = selectNextVertex(current, visited, matrix, pheromones, alpha, beta);
+                    if (next == -1) {
+                        isValid = false;
+                        break;
+                    }
                     antPaths[ant][step] = next;
                     visited[next] = true;
                     pathDist += matrix[current][next];
                     current = next;
                 }
 
-                // Возвращаемся в стартовую вершину (замыкаем цикл)
-                pathDist += matrix[current][antPaths[ant][0]];
-                antDistances[ant] = pathDist;
+                if (isValid) {
+                    // Замыкаем цикл. Проверяем, есть ли ребро между последней и первой вершиной.
+                    int last = antPaths[ant][n - 1];
+                    int first = antPaths[ant][0];
+                    if (matrix[last][first] == 0) {
+                        isValid = false; // Нет ребра - маршрут невалиден
+                    } else {
+                        pathDist += matrix[last][first];
+                    }
+                }
 
-                // Обновляем лучший найденный маршрут
-                if (pathDist < bestDistance) {
-                    bestDistance = pathDist;
-                    bestPath = antPaths[ant].clone();
+                if (isValid) {
+                    antDistances[ant] = pathDist;
+                    if (pathDist < bestDistance) {
+                        bestDistance = pathDist;
+                        bestPath = antPaths[ant].clone();
+                    }
+                } else {
+                    antDistances[ant] = Double.MAX_VALUE;
                 }
             }
 
-            // Испарение феромонов на всех ребрах
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
                     pheromones[i][j] *= (1.0 - evaporation);
-                    // Защита от нуля, чтобы муравьи не застряли
                     if (pheromones[i][j] < 0.01) pheromones[i][j] = 0.01;
                 }
             }
 
-            // Откладывание нового феромона муравьями
             for (int ant = 0; ant < numAnts; ant++) {
-                // Чем короче путь, тем больше феромона отложит муравей
+                if (antDistances[ant] == Double.MAX_VALUE) continue;
+
                 double deposit = Q / antDistances[ant];
                 for (int i = 0; i < n - 1; i++) {
                     int u = antPaths[ant][i];
                     int v = antPaths[ant][i + 1];
                     pheromones[u][v] += deposit;
-                    pheromones[v][u] += deposit; // Граф неориентированный
+                    pheromones[v][u] += deposit;
                 }
-                // Феромон на замыкающем ребре
                 int u = antPaths[ant][n - 1];
                 int v = antPaths[ant][0];
                 pheromones[u][v] += deposit;
@@ -336,34 +341,34 @@ public class GraphAlgorithms {
             }
         }
 
-        // Формируем результат: переводим индексы (0..n-1) в номера вершин (1..n) + возврат в начало
+        if (bestPath == null) return null;
+
         int[] resultPath = new int[n + 1];
         for (int i = 0; i < n; i++) {
             resultPath[i] = bestPath[i] + 1;
         }
-        resultPath[n] = bestPath[0] + 1; // Возврат в стартовую вершину
+        resultPath[n] = bestPath[0] + 1;
 
         return new TsmResult(resultPath, bestDistance);
     }
 
-    // Вспомогательный метод для выбора следующей вершины муравьем (Метод рулетки)
     private static int selectNextVertex(int current, boolean[] visited, int[][] matrix,
                                         double[][] pheromones, double alpha, double beta) {
         int n = matrix.length;
         double[] probabilities = new double[n];
         double sum = 0.0;
 
-        // Считаем "привлекательность" каждого возможного хода
         for (int i = 0; i < n; i++) {
             if (!visited[i] && matrix[current][i] != 0) {
-                double tau = Math.pow(pheromones[current][i], alpha); // Феромон
-                double eta = Math.pow(1.0 / matrix[current][i], beta); // Обратное расстояние
+                double tau = Math.pow(pheromones[current][i], alpha);
+                double eta = Math.pow(1.0 / matrix[current][i], beta);
                 probabilities[i] = tau * eta;
                 sum += probabilities[i];
             }
         }
 
-        // Выбор с вероятностью (рулетка)
+        if (sum == 0.0) return -1;
+
         double rand = Math.random() * sum;
         double currentSum = 0.0;
         for (int i = 0; i < n; i++) {
@@ -375,10 +380,10 @@ public class GraphAlgorithms {
             }
         }
 
-        // Страховка (если вдруг округление сыграло злую шутку)
         for (int i = 0; i < n; i++) {
             if (!visited[i] && matrix[current][i] != 0) return i;
         }
-        return -1; // По идее сюда не должны попадать
+
+        return -1;
     }
 }
